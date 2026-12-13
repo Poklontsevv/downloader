@@ -139,10 +139,6 @@
       <nav id="content-tabs" class="platform-tabs content-tabs" aria-label="Виды материалов" hidden></nav>
       <div class="batch-bar" id="batch-bar" hidden>
         <label class="check-label"><input type="checkbox" id="select-all"> Выбрать все</label>
-        <div class="batch-actions">
-          <button type="button" class="button secondary" id="batch-covers">Скачать обложки</button>
-
-        </div>
       </div>
       <ul id="result-list" class="result-list"></ul>
     </section>
@@ -458,6 +454,8 @@
           <button type="button" class="button quiet" id="open-queue">Все загрузки</button>
           <button type="button" class="button quiet" id="open-downloads" hidden>Открыть</button>
           <button type="button" class="button secondary" id="download-all" disabled>Скачать все</button>
+          <button type="button" class="button secondary" id="batch-covers" hidden>Скачать выбранные обложки</button>
+          <button type="button" class="button secondary" id="batch-both" hidden>Скачать выбранные + обложки</button>
           <button type="button" class="button primary" id="batch-download" disabled>Скачать выбранные</button>
         </div>
       </div>
@@ -480,6 +478,7 @@
 
   <section id="download-manager" class="suite-queue" aria-label="Очередь загрузок" hidden>
     <section><div class="section-head"><h2 id="downloads-title">Передачи</h2>
+      <button type="button" class="button quiet" id="clear-history" title="Убрать завершённые, отменённые и неудачные передачи из списка. Файлы останутся на диске.">Очистить список</button>
       <nav class="filterbar" aria-label="Фильтр загрузок">
         <button type="button" data-download-filter="all" aria-pressed="true">Все</button>
         <button type="button" data-download-filter="active" aria-pressed="false">В процессе</button>
@@ -690,7 +689,7 @@
 
   <template id="manager-template">
     <li class="manager-job queue-row">
-      <button type="button" class="job-identity"><img class="manager-cover" alt="" loading="lazy" hidden><span><strong class="manager-title"></strong><small class="manager-source"></small></span></button>
+      <button type="button" class="job-identity"><img class="manager-cover" alt="" loading="lazy" hidden><span><strong class="manager-title"></strong><small class="manager-source"></small><small class="job-date"></small></span></button>
       <div class="job-progress"><div><span class="manager-state"></span><span class="manager-percent number"></span></div><progress max="100" class="manager-progress" aria-label="Ход загрузки"></progress></div>
       <span class="manager-eta number"></span><div class="manager-actions"></div>
     </li>

@@ -11,7 +11,7 @@
 
 ## Windows 11
 
-Скачайте [установщик Videoport 4.9.0 для Windows 11 x64](https://raw.githubusercontent.com/Poklontsevv/downloader/windows-updates/Videoport-Setup-x64-v4.9.0.exe). После запуска Videoport вставьте ссылку, нажмите **Найти материалы**, выберите разрешение и нажмите **Скачать видео** или **Скачать обложку**.
+Скачайте [установщик Videoport 4.9.1 для Windows 11 x64](https://raw.githubusercontent.com/Poklontsevv/downloader/windows-updates/Videoport-Setup-x64-v4.9.1.exe). После запуска Videoport вставьте ссылку, нажмите **Найти материалы**, выберите разрешение и нажмите **Скачать видео** или **Скачать обложку**.
 
 Готовые файлы сохраняются в папке `Загрузки\Videoport`. Кнопка **Открыть папку загрузок** открывает её в Проводнике. Для нескольких ссылок используйте **Пакетная загрузка**.
 

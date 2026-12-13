@@ -24,6 +24,13 @@ const managerItems = new Map();
 const queueFilters = new Map();
 const pickedJobs = new Map();
 const platformViews = new Map();
+const positions = new Map();
+function rememberMaterials() {
+  if (!results.hidden && !mediaMain.hidden) positions.set(platform, window.scrollY);
+}
+function restoreMaterials() {
+  if (!results.hidden && !mediaMain.hidden) window.scrollTo(0, positions.get(platform) || 0);
+}
 const mediaMain = byId("media-main");
 const downloadsMain = byId("downloads-main");
 let categorySignature = "";
@@ -459,6 +466,41 @@ function renderJobDetails(job, video) {
   }
 }
 
+function transferDate(job) {
+  const date = new Date(job.finished || job.created);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const day = date.toDateString();
+  const label = day === today.toDateString() ? "Сегодня" : day === yesterday.toDateString() ? "Вчера" : date.toLocaleDateString("ru-RU");
+  return label + ", " + date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+
+const clearHistory = byId("clear-history");
+let clearing = false;
+function finishedIds() {
+  return [...managerItems].filter(([, entry]) => !active.has(entry.el.dataset.state)).map(([id]) => id);
+}
+clearHistory.addEventListener("click", async () => {
+  const ids = finishedIds();
+  if (!ids.length || clearing) return;
+  clearing = clearHistory.disabled = true;
+  managerMessage("");
+  try {
+    const scope = queueScope();
+    for (let offset = 0; offset < ids.length; offset += 1500) {
+      await api("jobs/clear", "POST", { scope, ids: ids.slice(offset, offset + 1500) });
+    }
+    await refresh();
+  } catch (error) {
+    managerMessage(error.message);
+  } finally {
+    clearing = false;
+    renderManager();
+  }
+});
+
 function renderManager() {
   const jobs = latest?.jobs || [];
   const working = jobs.filter((job) => active.has(job.state)).length;
@@ -473,7 +515,7 @@ function renderManager() {
   if (manager.hidden) return;
   byId("downloads-title").textContent = scope === "all" ? "Очередь" : "Передачи";
   const filter = queueFilters.get(scope) || "all";
-  const group = jobs.filter((job) => scope === "all" || job.platform === scope);
+  const group = jobs.filter((job) => scope === "all" || job.platform === scope).reverse();
   const counts = { all: group.length, active: group.filter((job) => active.has(job.state)).length,
     done: group.filter((job) => job.state === "done").length };
   for (const option of manager.querySelectorAll("[data-download-filter]")) {
@@ -494,7 +536,7 @@ function renderManager() {
   }
   const videos = new Map((latest?.videos || []).map((video) => [video.id, video]));
   const list = byId("manager-list");
-  for (const job of shown) {
+  for (const [index, job] of shown.entries()) {
     if (!managerItems.has(job.id)) {
       const el = byId("manager-template").content.firstElementChild.cloneNode(true);
       const find = (name) => el.querySelector(".manager-" + name);
@@ -508,13 +550,16 @@ function renderManager() {
       actions.append(...Object.values(buttons), file);
       managerItems.set(job.id, { el, choice, cover, title: find("title"), source: find("source"),
         state: find("state"), progress: find("progress"), percent: find("percent"), eta: find("eta"), buttons, file });
-      list.append(el);
+      list.insertBefore(el, list.children[index] || null);
     }
     const entry = managerItems.get(job.id);
     coverImage(entry.cover, videos.get(job.video_id)?.preview || job.preview || "");
     entry.title.textContent = job.file || job.title || job.video_id;
     entry.source.textContent = [scope === "all" && platforms[job.platform]?.[0], jobProfile(job),
       job.total > 0 ? sizeText(job.total) : ""].filter(Boolean).join(" · ");
+    const stamp = entry.el.querySelector(".job-date");
+    stamp.textContent = transferDate(job);
+    stamp.title = job.finished ? "Завершено" : "Добавлено в очередь";
     entry.state.textContent = shortStatus(job);
     entry.state.title = jobStatus(job);
     entry.el.dataset.state = job.state;
@@ -533,6 +578,7 @@ function renderManager() {
     entry.file.hidden = job.state !== "done" || desktop;
     if (!entry.file.hidden) entry.file.href = backend + "/files/" + encodeURIComponent(job.id);
   }
+  clearHistory.disabled = clearing || !online || !finishedIds().length;
   renderJobDetails(picked, videos.get(picked?.video_id));
 }
 
@@ -541,7 +587,12 @@ for (const option of manager.querySelectorAll("[data-download-filter]")) {
   option.addEventListener("click", () => { queueFilters.set(queueScope(), option.dataset.downloadFilter); renderManager(); });
 }
 for (const tab of document.querySelectorAll("[data-media-view]")) {
-  tab.addEventListener("click", () => { platformViews.set(platform, tab.dataset.mediaView); renderControls(); });
+  tab.addEventListener("click", () => {
+    rememberMaterials();
+    platformViews.set(platform, tab.dataset.mediaView);
+    renderControls();
+    restoreMaterials();
+  });
 }
 
 function renderCategories() {
@@ -594,7 +645,7 @@ function renderControls() {
     tab.setAttribute("aria-pressed", String(tab.dataset.mediaView === (materials ? "materials" : "queue")));
   }
   results.hidden = !materials;
-  byId("batch-download").hidden = byId("download-all").hidden = !materials;
+  byId("batch-both").hidden = byId("batch-covers").hidden = byId("batch-download").hidden = byId("download-all").hidden = !materials;
   byId("open-queue").hidden = materials;
   renderManager();
   renderSettingsFolders();
@@ -610,6 +661,7 @@ function renderControls() {
   byId("batch-download").disabled = !online || scheduling || !checked;
   byId("batch-download").textContent = checked ? "Скачать выбранные (" + checked + ")" : "Скачать выбранные";
   byId("download-all").disabled = !online || scheduling || busy || !eligible.length;
+  byId("batch-both").disabled = !online || scheduling || !shown.some((row) => row.check.checked && !row.video.photo && (available(row, "video") || available(row, "cover")));
   byId("batch-covers").disabled = !online || scheduling || !shown.some((row) => row.check.checked && available(row, "cover"));
   const path = latest?.folders[platform] || "—";
   byId("output-folder").textContent = path;
@@ -660,7 +712,6 @@ async function schedule(items, kind, downloadSingle = false) {
         if (downloadSingle && data.jobs.length === 1) autoDownloads.add(data.jobs[0]);
       }
     }
-    if (created) platformViews.set(sourcePlatform, "queue");
     if (reasons.size) tell([...reasons].join(" "), !created);
     else tell("Добавлено в очередь · " + created);
     await refresh();
@@ -700,6 +751,7 @@ async function search(values, field = null) {
         tab.category = "all";
         tab.ids = new Set([...(field === links && tab.ids ? tab.ids : []), ...data.accepted]);
       }
+      positions.delete(sourcePlatform);
       platformViews.set(sourcePlatform, "materials");
       await refresh();
     }
@@ -780,6 +832,8 @@ selectAll.addEventListener("change", () => {
 });
 byId("batch-download").addEventListener("click", () => schedule(shownRows().filter((row) => row.check.checked && available(row, "video")), "video"));
 byId("download-all").addEventListener("click", () => schedule(shownRows().filter((row) => available(row, "video")), "video"));
+byId("batch-both").addEventListener("click", () => schedule(shownRows().filter((row) =>
+  row.check.checked && !row.video.photo && (available(row, "video") || available(row, "cover"))), "both"));
 byId("batch-covers").addEventListener("click", () => schedule(shownRows().filter((row) => row.check.checked && available(row, "cover")), "cover"));
 
 byId("open-downloads").addEventListener("click", () => {
@@ -889,7 +943,11 @@ if (onPages) byId("connection-help").hidden = false;
 else refresh();
 
 const platformRoutes = [...document.querySelectorAll("[data-platform]")].map((tab) => ({
-  page: mediaMain, tab, show: () => switchPlatform(tab.dataset.platform),
+  page: mediaMain, tab, hide: rememberMaterials,
+  show() {
+    switchPlatform(tab.dataset.platform);
+    restoreMaterials();
+  },
 }));
 setupStudioNavigation([
   ...platformRoutes,

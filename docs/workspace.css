@@ -438,3 +438,12 @@ progress::-webkit-progress-value { background: var(--progress,var(--accent)); bo
 .frame-adjustments input { width: 100%; color: var(--ink); background: var(--field); border: 1px solid var(--border); border-radius: var(--radius); }
 .editor-stage { background: #000; }
 .editor-blur { position: absolute; inset: 0; width: 100%; height: 100%; transform: scale(1.06); pointer-events: none; }
+
+#download-manager .section-head { flex-wrap: wrap; }
+#clear-history { min-height: 30px; color: var(--muted); padding-inline: 6px; }
+#manager-list .job-date { margin-top: 1px; color: var(--muted); }
+.job-identity small { overflow: hidden; text-overflow: ellipsis; }
+.download-footer .footer-controls { flex-wrap: wrap; }
+.download-footer .footer-buttons { max-width: 100%; margin-left: auto; }
+.download-footer .destination { flex: 1 1 165px; }
+.download-footer .footer-buttons .button { padding-inline: 8px; font-size: 11px; }

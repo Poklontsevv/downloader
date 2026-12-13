@@ -77,6 +77,20 @@ class Workspace:
             except OSError:
                 pass
 
+    def clear_history(self, scope, ids):
+        with self.lock:
+            remaining = {key: job for key, job in self.jobs.items()
+                         if key not in ids or job["state"] not in TERMINAL
+                         or (scope != "all" and job["platform"] != scope)}
+            if self.history:
+                with TemporaryDirectory(dir=self.history.parent) as temp:
+                    target = Path(temp) / self.history.name
+                    with target.open("w", encoding="utf-8") as records:
+                        for job in remaining.values():
+                            records.write(json.dumps({**job, "_folder": str(job["_folder"])}) + "\n")
+                    target.replace(self.history)
+            self.jobs = remaining
+
     def read_preferences(self) -> None:
         if not self.preferences:
             return
@@ -334,7 +348,7 @@ class Workspace:
 
     def finish(self, job_id: str, state: str, **changes) -> None:
         job = self.jobs[job_id]
-        job.update(state=state, eta=None, speed=None, **changes)
+        job.update(state=state, eta=None, speed=None, finished=datetime.now(timezone.utc).isoformat(), **changes)
         self.record(job)
         self.pending_videos.pop(job_id, None)
         self.previous_states.pop(job_id, None)
@@ -389,8 +403,8 @@ class Workspace:
 
     def download(self, job_id: str) -> None:
         with self.lock:
-            job = self.jobs[job_id]
-            if job["state"] != "queued":
+            job = self.jobs.get(job_id)
+            if not job or job["state"] != "queued":
                 return
             job.update(state="downloading", stage="connecting", stage_started=time())
             video = self.pending_videos[job_id]
@@ -602,6 +616,20 @@ def create_app(
     def remove_video(video_id):
         if not workspace.remove(video_id):
             return jsonify(error="Дождитесь окончания обработки ролика."), 409
+        return "", 204
+
+    @app.post("/api/jobs/clear")
+    def clear_downloads():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or data.get("scope") not in ("all", *PLATFORMS):
+            abort(400)
+        ids = data.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
+            abort(400)
+        try:
+            workspace.clear_history(data["scope"], set(ids))
+        except OSError:
+            return jsonify(error="Не удалось сохранить историю загрузок."), 500
         return "", 204
 
     @app.post("/api/jobs/<job_id>/<action>")
