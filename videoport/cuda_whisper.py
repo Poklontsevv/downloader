@@ -69,7 +69,7 @@ def find_nvidia(quality):
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return None
-    return compatible_device(result.stdout, 900 if quality == "small" else 1650)
+    return compatible_device(result.stdout, 4500)
 
 
 def cuda_executable(cache, progress, download):

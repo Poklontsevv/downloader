@@ -41,13 +41,11 @@ def number(value, low, high):
 
 def options(data):
     language = data.get("language", "auto")
-    quality = data.get("quality", "turbo")
+    quality = "large-v3"
     device = data.get("device", "auto")
     if language not in ["auto", *LANGUAGES] or quality not in SPEECH_MODELS or device not in SPEECH_DEVICES:
         raise ValueError("Проверьте настройки распознавания.")
     english = data.get("english") is True
-    if english and quality == "turbo":
-        quality = "medium"
     speakers = int(data.get("speakers") or 0)
     if not -1 <= speakers <= 16:
         raise ValueError("Укажите до 16 говорящих или выберите автоопределение.")
@@ -216,7 +214,7 @@ class TranscriptLibrary:
                 self.stage(job_id, label, percent)
 
             rows = transcribe(
-                source, self.cache, self.tools, settings["language"], progress, settings["quality"],
+                source, self.cache, self.tools, settings["language"], progress, "large-v3",
                 start=max(0, start - 2), end=min(length, end + 2), device=settings["device"],
                 restore=settings["restore"], remove_rumble=settings["restore"], translate=settings["english"],
             )

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .clip_analysis import LLAMA, QWEN, download_asset, llama_binary
+from .clip_analysis import LLAMA, QWEN, WHISPER, download_asset, llama_binary
 
 
 def reuse_asset(manifest, destination, candidates, progress):
@@ -50,12 +50,13 @@ def install_models(destination, candidates=()):
             print(f"{label}: {step}%", flush=True)
             last = update
 
-    for manifest in (QWEN, LLAMA):
+    for manifest in (QWEN, LLAMA, WHISPER):
         reuse_asset(manifest, destination, candidates, progress)
     download_asset(QWEN, destination, progress, "Downloading Qwen")
     os.environ.pop("VIDEOPORT_LLAMA_SERVER", None)
     llama_binary(destination, lambda _label, pct: progress("Downloading llama.cpp", pct))
-    print("Qwen and llama.cpp are ready.", flush=True)
+    download_asset(WHISPER, destination, progress, "Downloading Whisper large-v3")
+    print("Qwen, llama.cpp and Whisper large-v3 are ready.", flush=True)
 
 
 def main():

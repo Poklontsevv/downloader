@@ -60,6 +60,8 @@ class Projects:
         project_id = uuid4().hex
         folder = self.path(project_id)
         folder.mkdir(parents=True)
+        if options.get("youtube"):
+            source = folder / ("YouTube-" + options["youtube"] + ".mkv")
         project = dict(id=project_id, name=source.name, source=str(source), options=options,
                        status="analysis", stage="Запуск анализа…", clips=[], files=[],
                        folder=str(folder / "Clips"), duration=None)

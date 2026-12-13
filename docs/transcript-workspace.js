@@ -303,11 +303,6 @@ export function setupTranscript(api) {
     }
   });
   for (let i = 1; i <= 16; i++) byId("tr-recognize-speakers").add(new Option(String(i), String(i)));
-  byId("tr-english").addEventListener("change", (event) => {
-    if (event.target.checked && byId("tr-quality").value === "turbo") byId("tr-quality").value = "medium";
-    byId("tr-import-note").textContent = event.target.checked ? "Перевод речи на английский доступен с Medium и Small." : "";
-    byId("tr-quality").options[0].disabled = event.target.checked;
-  });
   byId("tr-import-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const submit = event.submitter;

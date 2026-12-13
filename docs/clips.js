@@ -17,6 +17,7 @@ export function setupClips(api) {
   const drafts = new Map();
   const pending = new Map();
   let state = {};
+  const urlField = byId("clip-url");
   let source = "";
   let projectKey;
   let signature;
@@ -31,7 +32,7 @@ export function setupClips(api) {
   const analyseDialog = byId("clip-analysis-dialog");
   const filesDialog = byId("clip-files-dialog");
   const cardCover = (segment) => "/clip-cover/" + encodeURIComponent(state.project) + "/" + Math.round(segment.start * 1000);
-  const controls = ["clip-pick", "clip-downloads", "clip-analysis-mode", "clip-length", "clip-count", "clip-language", "clip-quality", "clip-device",
+  const controls = ["clip-url", "clip-pick", "clip-downloads", "clip-analysis-mode", "clip-length", "clip-count", "clip-language", "clip-quality", "clip-device",
     "clip-semantic", "clip-analyse", "clip-folder", "clip-export", "clip-projects", "clip-resume"];
 
   function showField(id, value) {
@@ -60,7 +61,7 @@ export function setupClips(api) {
     const busy = Boolean(state.busy);
     for (const id of controls) byId(id).disabled = busy;
     assignment.disabled = busy || !semantic.checked;
-    byId("clip-analyse").disabled = busy || (!source && !downloads.value);
+    byId("clip-analyse").disabled = busy || (!source && !downloads.value && !urlField.value.trim());
     byId("clip-export").disabled = busy || ![...drafts.values()].some((clip) => clip.selected);
     byId("new-clip-analysis").disabled = busy;
     const selected = [...drafts.values()].filter((clip) => clip.selected).length;
@@ -248,7 +249,7 @@ export function setupClips(api) {
     active = { root, player, refreshCaptions, frame, clip, captions };
     const quality = root.querySelector(".caption-quality");
     const device = root.querySelector(".caption-device");
-    quality.value = state.speechOptions?.quality || "medium";
+    quality.value = "large-v3";
     device.value = state.speechOptions?.device || "auto";
     showSpeech();
     player.track(editor.segments, 0);
@@ -491,6 +492,7 @@ export function setupClips(api) {
       const path = await window.chooseVideoportVideo();
       if (!path) return;
       downloads.value = "";
+      urlField.value = "";
       source = path;
       showField("clip-name", source);
       setControls();
@@ -498,7 +500,16 @@ export function setupClips(api) {
       showError(String(error));
     }
   });
+  urlField.addEventListener("input", () => {
+    if (urlField.value.trim()) {
+      source = "";
+      downloads.value = "";
+      showField("clip-name", "");
+    }
+    setControls();
+  });
   downloads.addEventListener("change", () => {
+    urlField.value = "";
     source = "";
     showField("clip-name", downloads.value ? downloads.selectedOptions[0].textContent : "");
     setControls();
@@ -508,7 +519,7 @@ export function setupClips(api) {
     const number = byId("clip-count");
     if (!number.reportValidity()) return;
     analyseDialog.close();
-    submit("analyse", { file: source, id: downloads.value, length: byId("clip-length").value,
+    submit("analyse", { url: urlField.value.trim(), file: source, id: downloads.value, length: byId("clip-length").value,
       number: number.value, language: byId("clip-language").value, quality: byId("clip-quality").value,
       device: byId("clip-device").value, mode: byId("clip-analysis-mode").value,
       semantic: semantic.checked, assignment: assignment.value });

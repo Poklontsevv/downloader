@@ -26,18 +26,10 @@ from .montage import apply_montage, complete_montage, montage_material
 
 MODEL_ROOT = "https://huggingface.co"
 WHISPER = (
-    MODEL_ROOT + "/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
-    "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", 190085487,
+    MODEL_ROOT + "/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+    "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2", 3095033483,
 )
-WHISPER_MEDIUM = (
-    MODEL_ROOT + "/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin",
-    "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f", 539212467,
-)
-WHISPER_TURBO = (
-    MODEL_ROOT + "/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-    "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", 574041195,
-)
-SPEECH_MODELS = {"small": WHISPER, "medium": WHISPER_MEDIUM, "turbo": WHISPER_TURBO}
+SPEECH_MODELS = {"large-v3": WHISPER}
 SPEECH_DEVICES = {"auto", "cpu"}
 QWEN = (
     MODEL_ROOT + "/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
@@ -282,10 +274,10 @@ def decode_windows(windows, executable, model, staging, cache, language, alignme
     return transcript
 
 
-def transcribe(source: Path, cache: Path, tools: Path, language: str, progress, quality="medium", start=0, end=None, device="auto", report=None, *, restore=True, remove_rumble=False, translate=False) -> list[dict]:
+def transcribe(source: Path, cache: Path, tools: Path, language: str, progress, quality="large-v3", start=0, end=None, device="auto", report=None, *, restore=True, remove_rumble=False, translate=False) -> list[dict]:
     cli = tools / "whisper" / "whisper-cli.exe"
     executable = str(cli) if cli.is_file() else os.environ.get("VIDEOPORT_WHISPER", "whisper-cli")
-    model = download_asset(SPEECH_MODELS[quality], cache, progress, "Загрузка Whisper")
+    model = download_asset(WHISPER, cache, progress, "Загрузка Whisper")
     # Keep relative ASCII arguments for the Windows CLI, including in Cyrillic paths.
     with TemporaryDirectory(dir=cache, prefix="whisper-") as directory:
         staging = Path(directory)
@@ -310,7 +302,7 @@ def transcribe(source: Path, cache: Path, tools: Path, language: str, progress, 
                 logging.getLogger(__name__).warning("Could not prepare NVIDIA Whisper, using CPU", exc_info=True)
                 gpu = None
                 progress("NVIDIA недоступна · продолжаем на процессоре", None)
-        alignment = "large.v3.turbo" if quality == "turbo" else quality
+        alignment = "large.v3"
         transcript = decode_windows(windows, executable, model, staging, cache, language, alignment,
                                     gpu, cuda, progress, report, translate)
     return sorted(transcript, key=lambda cue: cue["start"])

@@ -235,7 +235,7 @@
       <label>Из загрузок<select id="tr-downloads" multiple size="3"></select></label>
       <div class="studio-fields">
         <label>Язык записи<select id="tr-language"></select></label>
-        <label>Модель<select id="tr-quality"><option value="turbo">Large-v3 Turbo</option><option value="medium">Whisper Medium</option><option value="small">Whisper Small</option></select></label>
+        <label>Модель<select id="tr-quality"><option value="large-v3">Whisper Large-v3</option></select></label>
         <label>Устройство<select id="tr-device"><option value="auto">Авто · NVIDIA или процессор</option><option value="cpu">Процессор</option></select></label>
         <label>Говорящие<select id="tr-recognize-speakers"><option value="0">Без разметки</option><option value="-1">Определить автоматически</option></select></label>
         <label>Папка библиотеки<input id="tr-folder" maxlength="100" placeholder="Например, интервью"></label>
@@ -403,6 +403,8 @@
     </section>
     <dialog class="studio-dialog" id="clip-analysis-dialog" aria-labelledby="clip-analysis-title"><div class="dialog-head"><h2 id="clip-analysis-title">Новый анализ</h2><button type="button" class="button quiet ui-tool" data-close-dialog aria-label="Закрыть"><svg class="ui-icon" aria-hidden="true"><use href="#u-close"></use></svg></button></div>
     <section class="clip-settings clip-analysis-fields" aria-label="Исходное видео и параметры анализа">
+      <label>Ссылка на видео или Shorts с YouTube<input id="clip-url" type="text" inputmode="url" placeholder="https://youtu.be/…" autocomplete="off"></label>
+      <small>Оригинал в лучшем качестве и клипы сохранятся в отдельном проекте в папке Videoport.</small>
       <div class="clip-source">
         <button class="button secondary" type="button" id="clip-pick">Выбрать видео</button>
         <label>Из загрузок<select id="clip-downloads"><option value="">Выберите готовый файл</option></select></label>
@@ -413,7 +415,7 @@
         <label>Целевая длительность<select id="clip-length"><option value="30">30 секунд</option><option value="45" selected>45 секунд</option><option value="60">60 секунд</option></select></label>
         <label>Количество вариантов<input type="number" id="clip-count" value="5" min="1" max="10"></label>
         <label>Язык речи<select id="clip-language"><option value="auto">Определить</option><option value="ru" selected>Русский</option><option value="en">Английский</option></select></label>
-        <label>Модель<select id="clip-quality"><option value="turbo">Large-v3 Turbo</option><option value="medium">Whisper Medium</option><option value="small">Whisper Small</option></select></label>
+        <label>Модель<select id="clip-quality"><option value="large-v3">Whisper Large-v3</option></select></label>
         <label>Устройство<select id="clip-device"><option value="auto">Авто · NVIDIA или процессор</option><option value="cpu">Процессор</option></select></label>
       </div>
       <label class="check-label"><input type="checkbox" id="clip-semantic" aria-describedby="semantic-size" checked> Собрать отрезки по смыслу с Qwen</label>
@@ -421,7 +423,7 @@
         <textarea id="clip-assignment" maxlength="500" rows="2" placeholder="Например, выбери спокойные моменты, где автор говорит о съёмке"></textarea>
       </label>
       <output id="clip-project-assignment" class="clip-note" hidden></output>
-      <p id="semantic-size" class="clip-note">Модели работают локально. Turbo скачивает 574 МБ, Medium 539 МБ, Small 190 МБ. При первом запуске на NVIDIA скачиваются библиотеки CUDA (482 МБ).</p>
+      <p id="semantic-size" class="clip-note">Модели работают локально. Whisper Large-v3 · 3,1 ГБ. При нехватке видеопамяти используется процессор. При первом запуске на NVIDIA скачиваются библиотеки CUDA (482 МБ).</p>
       <button class="button primary" type="button" id="clip-analyse" disabled>Найти фрагменты</button>
     </section></dialog>
     <section class="clip-progress-panel" id="clip-task" hidden>
@@ -627,7 +629,7 @@
           </div>
           <div class="caption-page-speech" hidden>
             <div class="caption-options">
-              <label>Модель распознавания<select class="caption-quality"><option value="turbo">Large-v3 Turbo</option><option value="medium">Whisper Medium</option><option value="small">Whisper Small</option></select></label>
+              <label>Модель распознавания<select class="caption-quality"><option value="large-v3">Whisper Large-v3</option></select></label>
               <label>Устройство<select class="caption-device"><option value="auto">Авто · NVIDIA или процессор</option><option value="cpu">Процессор</option></select></label>
             </div>
             <div class="montage-actions caption-actions">

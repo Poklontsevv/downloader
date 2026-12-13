@@ -5,7 +5,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !ifndef VERSION
-  !define VERSION "4.9.1"
+  !define VERSION "4.10.0"
 !endif
 !ifndef PAYLOAD
   !error "Supply the unpacked Videoport folder in PAYLOAD."
@@ -42,14 +42,14 @@ Var Registered
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${BRAND}\sidebar.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Установка Videoport"
-!define MUI_WELCOMEPAGE_TEXT "Выберите папку для программы. Установщик скопирует Videoport и загрузит Qwen и движок локального анализа (около 1,15 ГБ).$\r$\n$\r$\nПри обновлении настройки, история и скачанные файлы сохраняются."
+!define MUI_WELCOMEPAGE_TEXT "Выберите папку для программы. Установщик скопирует Videoport и загрузит Whisper Large-v3, Qwen и движок анализа (всего 4,25 ГБ). При обновлении удаляются старые модели Whisper.$\r$\n$\r$\nПри обновлении настройки, история и скачанные файлы сохраняются."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_HEADER_TEXT "Папка установки"
 !define MUI_PAGE_HEADER_SUBTEXT "Выберите папку для программы и моделей."
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ValidateDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_HEADER_TEXT "Установка Videoport"
-!define MUI_PAGE_HEADER_SUBTEXT "Копирование программы и подготовка Qwen."
+!define MUI_PAGE_HEADER_SUBTEXT "Копирование программы и подготовка Whisper Large-v3 и Qwen."
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Videoport готов к запуску"
 !define MUI_FINISHPAGE_TEXT "Запустите Videoport из меню «Пуск». Модель Qwen готова к работе во вкладках «Нарезка» и «Сценарии»."
@@ -135,11 +135,11 @@ Section "Videoport"
   IfErrors failed
 
 prepare_models:
-  DetailPrint "Подготовка Qwen и llama.cpp в папке models"
+  DetailPrint "Подготовка Whisper Large-v3, Qwen и llama.cpp в папке models"
   nsExec::ExecToLog '"$Stage\runtime\python.exe" -X utf8 -m videoport.install_models "$INSTDIR\models" "$LOCALAPPDATA\Videoport\clip-models" "$Registered\models"'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Не удалось подготовить Qwen. Проверьте интернет и свободное место и повторите попытку." /SD IDCANCEL IDRETRY prepare_models
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Не удалось подготовить Whisper или Qwen. Проверьте интернет и свободное место и повторите попытку." /SD IDCANCEL IDRETRY prepare_models
     SetOutPath "$INSTDIR"
     RMDir /r "$Stage"
     SetErrorLevel 1
@@ -156,6 +156,20 @@ new_target:
   Rename "$Stage" "$Target"
   IfErrors rollback
 
+  ; Only remove known obsolete weights after a successful runtime switch.
+  !macro RetireWhisper DIR
+    Delete "${DIR}\ggml-small-q5_1.bin"
+    Delete "${DIR}\ggml-small-q5_1.bin.verified"
+    Delete "${DIR}\ggml-medium-q5_0.bin"
+    Delete "${DIR}\ggml-medium-q5_0.bin.verified"
+    Delete "${DIR}\ggml-large-v3-turbo-q5_0.bin"
+    Delete "${DIR}\ggml-large-v3-turbo-q5_0.bin.verified"
+  !macroend
+  !insertmacro RetireWhisper "$INSTDIR\models"
+  !insertmacro RetireWhisper "$LOCALAPPDATA\Videoport\clip-models"
+  ${If} $Registered != ""
+    !insertmacro RetireWhisper "$Registered\models"
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\Videoport.lnk" "$Target\Videoport.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Videoport"

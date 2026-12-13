@@ -16,7 +16,7 @@ from flask import abort, jsonify, request, send_file
 
 from .clip_analysis import FLAGS, SPEECH_DEVICES, SPEECH_MODELS, replace_transcript, semantic_rank, suggest_clips, transcribe, visual_cues
 from .montage import MAX_SEGMENTS, complete_montage, montage_actions, montage_material, speech_blocks, trim_candidate_pauses
-from .media import save_file
+from .media import save_file, error_message, parse_video_id
 from .projects import Projects
 from .subtitles import CaptionFonts, caption_events, normalize_cues, normalize_style, write_styled_subtitles
 from .tracking import calculate_trajectory, crop_filter, read_trajectory, tracking_path, tracking_settings
@@ -286,6 +286,7 @@ class ClipStudio:
                 LOGGER.warning("Could not restore project %s", entry["id"])
 
     def activate(self, project):
+        project["options"]["quality"] = "large-v3"
         self.project = project
         self.source = Path(project["source"])
         self.transcript = self.projects.transcript(project["id"]) if project["status"] == "ready" else []
@@ -293,7 +294,7 @@ class ClipStudio:
         self.status = {"busy": False, "percent": None, "preview": None}
         for field in ("stage", "clips", "files", "folder", "name", "duration", "warning", "error", "mime", "transcriptRevision", "speech"):
             self.status[field] = project.get(field)
-        if not self.source.is_file():
+        if not self.source.is_file() and not project["options"].get("youtube"):
             self.status["error"] = "Исходное видео не найдено. Верните его по указанному пути."
 
     def snapshot(self):
@@ -331,6 +332,9 @@ class ClipStudio:
                 source = data["source"]
                 project_id = data.pop("project_id", None)
                 options = {key: data.get(key, "") for key in ("length", "number", "language", "semantic", "quality", "device", "assignment", "mode")}
+                youtube = data.pop("youtube", None)
+                if youtube:
+                    options["youtube"] = youtube
                 if project_id:
                     project = self.projects.read(project_id)
                     if project["status"] not in {"interrupted", "error"}:
@@ -340,6 +344,7 @@ class ClipStudio:
                 else:
                     project = self.projects.create(source, options)
                 self.activate(project)
+                data["source"] = self.source
             elif operation == "preview":
                 self.status["preview"] = None
             if operation == "export":
@@ -387,6 +392,9 @@ class ClipStudio:
         error = None
         try:
             if operation == "analyse":
+                youtube = self.project["options"].get("youtube")
+                if youtube and not self.source.is_file():
+                    data["source"] = self.download_original(youtube)
                 self.analyse(**data)
             elif operation == "captions":
                 self.refresh_transcript(**data)
@@ -409,6 +417,27 @@ class ClipStudio:
                         LOGGER.exception("Could not persist analysis failure")
                 self.update(error=error)
             self.update(busy=False, trackKey=None)
+
+    def download_original(self, video_id):
+        folder = self.projects.path(self.project["id"])
+        self.progress("Получаем сведения о видео с YouTube", None)
+
+        def progress(state, percent, **details):
+            labels = {"audio": "Скачиваем звук", "video": "Скачиваем видео",
+                      "merging": "Объединяем видео и звук в MKV"}
+            self.progress(labels.get(details.get("stage"), "Сохраняем оригинал"), percent)
+
+        with TemporaryDirectory(dir=folder, prefix="youtube-") as temp:
+            try:
+                title = self.media.inspect(video_id)["title"]
+                result = self.media.video(video_id, "best", "mkv", Path(temp), progress)
+            except Exception as exc:
+                LOGGER.warning("YouTube import failed", exc_info=True)
+                raise ValueError(error_message(exc)) from exc
+            original = save_file(result, folder, title, video_id)
+        self.record(source=str(original), name=original.name)
+        self.source = original
+        return original
 
     def refresh_transcript(self, segments, quality, device, clip_id=None, segment_index=None):
         if not self.source or not self.source.is_file():
@@ -601,6 +630,7 @@ class ClipStudio:
 
 def attach_clips(app, workspace, cache, tools, projects):
     studio = ClipStudio(cache, tools, workspace.output / "Нарезка", projects)
+    studio.media = workspace.media
 
     @app.get("/api/clip/state")
     def clip_state():
@@ -743,19 +773,26 @@ def attach_clips(app, workspace, cache, tools, projects):
             abort(400)
         try:
             if operation == "analyse":
+                youtube = None
                 if data.get("project"):
                     project = studio.projects.read(data["project"])
                     source = Path(project["source"])
                     data.update(project["options"])
+                    youtube = project["options"].get("youtube")
+                elif data.get("url"):
+                    youtube = parse_video_id(data["url"])
+                    if not youtube:
+                        raise ValueError("Вставьте ссылку на одно видео или Shorts с YouTube.")
+                    source = None
                 elif data.get("id"):
                     item = workspace.file_for(data["id"])
                     source = item[0] / item[1] if item else None
                 else:
                     source = Path(data["file"])
-                if not source or not source.is_absolute() or not source.is_file() or source.suffix.lower() not in VIDEO_EXTENSIONS:
+                if not youtube and (not source or not source.is_absolute() or not source.is_file() or source.suffix.lower() not in VIDEO_EXTENSIONS):
                     raise ValueError("Выберите видеофайл на компьютере.")
                 length, number = int(data["length"]), int(data["number"])
-                language, quality, device = data["language"], data.get("quality", "medium"), data.get("device", "auto")
+                language, quality, device = data["language"], "large-v3", data.get("device", "auto")
                 if (length not in {30, 45, 60} or not 1 <= number <= 10 or language not in {"auto", "ru", "en"}
                         or quality not in SPEECH_MODELS or device not in SPEECH_DEVICES):
                     raise ValueError("Проверьте параметры анализа.")
@@ -764,7 +801,7 @@ def attach_clips(app, workspace, cache, tools, projects):
                 mode = data.get("mode", "montage")
                 if mode not in ("fragment", "montage"):
                     raise ValueError("Выберите цельные фрагменты или монтаж.")
-                task = dict(source=source, length=length, number=number, language=language,
+                task = dict(source=source, youtube=youtube, length=length, number=number, language=language,
                             semantic=semantic, quality=quality, device=device, assignment=assignment, mode=mode, project_id=data.get("project"))
             elif operation == "captions":
                 state = studio.snapshot()
@@ -772,7 +809,7 @@ def attach_clips(app, workspace, cache, tools, projects):
                     raise ValueError("Сначала проанализируйте видео.")
                 clip = parse_clip(data["clip"], state["duration"], studio.transcript, studio.fonts.imported)
                 options = state["speechOptions"]
-                quality = data.get("quality", options.get("quality") or "medium")
+                quality = "large-v3"
                 device = data.get("device", options.get("device") or "auto")
                 if quality not in SPEECH_MODELS or device not in SPEECH_DEVICES:
                     raise ValueError("Выберите модель и устройство распознавания.")
