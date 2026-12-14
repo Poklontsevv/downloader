@@ -1,4 +1,4 @@
-const MAX_SEGMENTS = 12;
+const MAX_SEGMENTS = 32;
 const seconds = (value) => value === "" ? NaN : Number(value);
 const round = (value) => Math.round(value * 1000) / 1000;
 
@@ -408,6 +408,9 @@ export function mountClipEditor(card, clip, { duration, getTranscript, onSeek, o
     const part = segments[index];
     const pivot = round(seconds(part.start) + cursor - offset(index));
     const right = { ...structuredClone(part), start: pivot };
+    for (const layer of right.frame.layers || []) {
+      if (layer.asset) layer.offset = round(layer.offset + pivot - seconds(part.start));
+    }
     part.end = pivot;
     segments.splice(index + 1, 0, right);
     selected = index + 1;
@@ -447,6 +450,7 @@ export function mountClipEditor(card, clip, { duration, getTranscript, onSeek, o
     currentPart: () => segments[partAt()] || segments.at(-1),
     selectedPart: () => segments[selected],
     selectedIndex: () => selected,
+    selectLayerPart: (index) => select(index, true),
     revealSelected() {
       if (partAt() !== selected) setCursor(offset(selected), true);
     },

@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 import re
 
 
-MAX_SEGMENTS = 12
+MAX_SEGMENTS = 32
 FILLER = re.compile(r"(?:[мэа]+|эм+|хм+|угу|ага|ну|ээ+|um+|uh+|erm+|hmm+)", re.I)
 COMMON_WORDS = set(
     "когда потом сейчас потому поэтому просто вроде значит вообще очень только который которая которые "
@@ -214,3 +214,46 @@ def complete_montage(candidate, blocks, allowed, local, anchor, length):
             if apply_montage(candidate, blocks, allowed, local, anchor, [anchor, index], length):
                 return True
     return False
+
+
+def tighten(parts, transcript, motion, silences):
+    """Remove idle intervals independently, retaining speech handles and action peaks."""
+    words = [word for cue in transcript for word in (cue.get("words") or [cue])]
+    result = []
+    for part in parts:
+        start, end = part["start"], part["end"]
+        spoken = [(max(start, w["start"]), min(end, w["end"])) for w in words
+                  if w["end"] > start and w["start"] < end]
+        activity = [(t - .35, t + .5) for t, value in motion if start < t < end and value >= 10]
+        gaps = [(max(start, a), min(end, b)) for a, b in silences if a < end and b > start]
+        # Speech gaps over music also matter, but only between recognized phrases.
+        gaps.extend((a[1], b[0]) for a, b in zip(spoken, spoken[1:]) if b[0] - a[1] >= 1.6)
+        if not spoken and not activity and not gaps:
+            result.append(part)
+            continue
+        cuts = []
+        for left, right in sorted(gaps):
+            for a, b in sorted(spoken + activity):
+                if b <= left or a >= right:
+                    continue
+                if a - left >= 1.05:
+                    cuts.append((left, a))
+                left = max(left, b)
+            if right - left >= 1.05:
+                cuts.append((left, right))
+        cursor = start
+        kept = []
+        for a, b in sorted(cuts):
+            if a < cursor - .01:
+                continue
+            if a <= start + .01 and b >= end - .01:
+                continue
+            if a <= start + .01:
+                cursor = min(end - 1, b - .22)
+            elif a + .2 - cursor >= 1 and (end - b >= .8 or b >= end - .01):
+                kept.append(dict(start=round(cursor, 3), end=round(a + .2, 3)))
+                cursor = b - .2
+        if end - cursor >= 1:
+            kept.append(dict(start=round(cursor, 3), end=end))
+        result.extend(kept or [part])
+    return result if len(result) <= MAX_SEGMENTS else parts

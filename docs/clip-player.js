@@ -1,3 +1,4 @@
+import { overlayPlayer } from "./layers.js";
 const fontFaces = new Map();
 const builtin = { blocks: "VP Blocks", manrope: "VP Manrope", oswald: "VP Oswald" };
 
@@ -14,6 +15,7 @@ function family(font) {
 
 export function liveClipPlayer(root, source, onPosition) {
   const video = root.querySelector(".editor-video");
+  const overlays = overlayPlayer(video, source, positionFrame);
   const stage = root.querySelector(".editor-stage");
   const background = root.querySelector(".editor-blur");
   const paintBackground = background.getContext("2d");
@@ -75,7 +77,8 @@ export function liveClipPlayer(root, source, onPosition) {
         left: ((width - sourceWidth) / 2 + dx) + "px", top: ((height - sourceHeight) / 2 + dy) + "px",
         objectPosition: "50% 50%", objectFit: "contain", transform: "none" });
     }
-    background.hidden = !view.blur;
+    overlays.paint(view, video.currentTime - part.start, playing);
+    background.hidden = !view.blur || view.black;
     if (view.blur && video.readyState >= 2) {
       const smallWidth = 160, smallHeight = Math.round(smallWidth * height / width);
       if (background.width !== smallWidth || background.height !== smallHeight) {
@@ -94,6 +97,8 @@ export function liveClipPlayer(root, source, onPosition) {
     positionFrame();
   }
 
+  root.addEventListener("layerrefresh", positionFrame);
+  video.addEventListener("loadeddata", positionFrame);
   const resize = new ResizeObserver(positionFrame);
   resize.observe(stage);
 
@@ -122,6 +127,7 @@ export function liveClipPlayer(root, source, onPosition) {
   }
 
   function stop() {
+    overlays.pause();
     playing = false;
     video.pause();
     cancelAnimationFrame(frame);
@@ -273,6 +279,7 @@ export function liveClipPlayer(root, source, onPosition) {
     seek: jump,
     close() {
       disposed = true;
+      overlays.clear();
       resize.disconnect();
       stop();
       video.removeAttribute("src");

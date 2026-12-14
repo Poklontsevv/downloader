@@ -240,6 +240,7 @@ export function setupClips(api) {
     }
     const project = state.project;
     frame = mountFrameEditor(root, clip, editor, player, {
+      loadLayer: (file) => api("clip/layer", "POST", { project, file }),
       save: apply,
       request: (value) => api("clip/track", "POST", { project, clip: value }),
       refresh,

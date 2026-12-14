@@ -3,6 +3,9 @@
 import json
 import logging
 import math
+import re
+from .layers import layers, compose
+from .montage import tighten
 from pathlib import Path
 from shutil import copyfile
 import subprocess
@@ -23,6 +26,25 @@ from .tracking import calculate_trajectory, crop_filter, read_trajectory, tracki
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".ts"}
 LOGGER = logging.getLogger(__name__)
+
+
+def silent_ranges(source, duration):
+    command = ["ffmpeg", "-nostdin", "-nostats", "-hide_banner", "-protocol_whitelist", "file,crypto",
+               "-i", str(source), "-map", "0:a:0", "-af", "silencedetect=noise=-38dB:d=1",
+               "-f", "null", "-"]
+    result = subprocess.run(command, capture_output=True, creationflags=FLAGS)
+    ranges, start = [], None
+    if result.returncode:
+        return ranges
+    for event, value in re.findall(r"silence_(start|end): ([0-9.e+-]+)", result.stderr.decode(errors="replace")):
+        if event == "start":
+            start = float(value)
+        elif start is not None:
+            ranges.append((start, float(value)))
+            start = None
+    if start is not None:
+        ranges.append((start, duration))
+    return ranges
 
 
 def probe(path):
@@ -135,6 +157,7 @@ def frame_settings(raw, duration, fallback):
             return default
 
     return {
+        "layers": layers(raw.get("layers", [])), "black": raw.get("black") is True,
         "layout": "fit" if raw.get("layout", fallback.get("layout")) == "fit" else "crop",
         "x": value("x", 0, -100, 100), "y": value("y", 0, -100, 100),
         "zoom": value("zoom", 100, 25, 400), "blur": value("blur", 0, 0, 40),
@@ -151,7 +174,11 @@ def render_segment(source, directory, target, clip, transcript, progress, previe
     frame = clip.get("frame") or frame_settings(None, end, clip)
     points = clip.get("trajectory") if frame["layout"] == "crop" else None
     reformatted = any((frame["x"], frame["y"], frame["blur"], frame["zoom"] != 100))
-    if reformatted:
+    extra_inputs = []
+    if frame.get("black"):
+        picture = f"[0:V:0]setpts=PTS-STARTPTS,scale={fraction},setsar=1,drawbox=color=black:t=fill"
+        reformatted = True
+    elif reformatted:
         # Compose on a canvas of the clip's output size so every segment can be concatenated without rescaling.
         w = max(2, round(width * frame["zoom"] / 200) * 2)
         h = max(2, round(height * frame["zoom"] / 200) * 2)
@@ -173,6 +200,11 @@ def render_segment(source, directory, target, clip, transcript, progress, previe
     else:
         crop = crop_filter(directory, width, height, start, end, points) if points else f"crop={fraction}"
         picture = f"scale={fraction}:force_original_aspect_ratio=increase:force_divisible_by=2,{crop},setsar=1"
+    if frame.get("layers"):
+        if not reformatted:
+            picture = "[0:V:0]setpts=PTS-STARTPTS," + picture
+        picture, extra_inputs = compose(picture, frame, width, height)
+        reformatted = True
     if "style" in clip:
         if write_styled_subtitles(directory, clip, transcript):
             picture += ",subtitles=captions.ass:fontsdir=fonts"
@@ -183,7 +215,7 @@ def render_segment(source, directory, target, clip, transcript, progress, previe
         picture += ",fps=30"
     video_filter = ["-filter_complex_threads", "1", "-filter_complex", picture + "[video]", "-map", "[video]"] if reformatted else ["-map", "0:V:0", "-vf", picture]
     args = ["-ss", str(start), "-protocol_whitelist", "file,crypto",
-            "-i", str(source), "-t", str(end-start), *video_filter, "-map", "0:a:0?",
+            "-i", str(source), *extra_inputs, "-t", str(end-start), *video_filter, "-map", "0:a:0?",
             "-c:v", "libx264", "-preset", "ultrafast" if preview else "fast", "-crf", "23" if preview else "18",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", target]
     run_render(args, directory, progress, end - start)
@@ -559,10 +591,19 @@ class ClipStudio:
             warning = "Речь для смысловой оценки не найдена. Показаны варианты по кадрам."
         candidates.sort(key=lambda item: item["score"], reverse=True)
         selected = candidates[:number]
+        silences = []
+        if mode == "montage" and audio:
+            self.progress("Проверяем паузы и движение перед склейкой", None)
+            silences = silent_ranges(source, duration)
         for clip in selected:
             clip.update(id=uuid4().hex, layout="crop", selected=True, style=normalize_style(None))
             if mode == "fragment" or "segments" not in clip:
                 clip["segments"] = [{"start": clip["start"], "end": clip["end"]}]
+            if mode == "montage":
+                trimmed = tighten(clip["segments"], self.transcript, motion, silences)
+                if trimmed != clip["segments"]:
+                    clip["segments"] = trimmed
+                    clip["reason"] += " · Убраны паузы"
             for segment in clip["segments"]:
                 segment["cues"] = None
             for key in ("text", "motion"):
@@ -595,6 +636,12 @@ class ClipStudio:
                     part["trajectory"] = points
             for part in clip["segments"]:
                 frame = part.get("frame")
+                for layer in (frame or {}).get("layers", []):
+                    if layer["asset"]:
+                        path = project_output.parent / "Layers" / (layer["asset"] + ".mp4")
+                        if not path.is_file() or layer["offset"] >= probe(path)[0]:
+                            raise ValueError("Проверьте файл и начало видео на дорожке.")
+                        layer["path"] = path
                 if frame and frame["layout"] == "crop" and frame["tracking"]["enabled"]:
                     target = {"segments": [part], "tracking": frame["tracking"]}
                     path, intervals = tracking_path(self.source, project_output.parent, target)
@@ -631,6 +678,40 @@ class ClipStudio:
 def attach_clips(app, workspace, cache, tools, projects):
     studio = ClipStudio(cache, tools, workspace.output / "Нарезка", projects)
     studio.media = workspace.media
+
+    @app.post("/api/clip/layer")
+    def import_layer():
+        data = request.get_json(silent=True) or {}
+        try:
+            project = studio.projects.read(data["project"])
+            source = Path(data["file"])
+            if project["status"] != "ready" or source.suffix.lower() not in VIDEO_EXTENSIONS or not source.is_absolute():
+                raise ValueError("Выберите локальное видео.")
+            duration, _, mime = probe(source)
+            folder = studio.projects.path(project["id"]) / "Layers"
+            folder.mkdir(exist_ok=True)
+            asset = uuid4().hex
+            with TemporaryDirectory(dir=folder) as temp:
+                output = Path(temp) / "layer.mp4"
+                if mime == "video/mp4":
+                    copyfile(source, output)
+                else:
+                    run_render(["-protocol_whitelist", "file,crypto", "-i", str(source), "-map", "0:V:0", "-an",
+                                "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast",
+                                "-pix_fmt", "yuv420p", "-crf", "18", "layer.mp4"], Path(temp), lambda _: None, duration)
+                output.replace(folder / (asset + ".mp4"))
+            return jsonify(asset=asset, name=source.name, offset=0)
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+            return jsonify(error="Не удалось добавить видео в проект. Проверьте формат и место на диске."), 400
+
+    @app.get("/clip-layer/<project>/<asset>")
+    def layer_media(project, asset):
+        if not re.fullmatch("[0-9a-f]{32}", asset) or not re.fullmatch("[0-9a-f]{32}", project):
+            abort(404)
+        path = studio.projects.path(project) / "Layers" / (asset + ".mp4")
+        if not path.is_file():
+            abort(404)
+        return send_file(path, mimetype="video/mp4", conditional=True)
 
     @app.get("/api/clip/state")
     def clip_state():

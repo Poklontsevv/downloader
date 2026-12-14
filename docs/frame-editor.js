@@ -1,9 +1,10 @@
+import { mountLayers } from "./layers.js";
 function trajectorySignature(part) {
   const { target, anchor } = part.frame.tracking;
   return JSON.stringify([target, target === "object" ? anchor : null, Number(part.start), Number(part.end)]);
 }
 
-export function mountFrameEditor(root, clip, editor, player, { save, request, refresh, busy, isOpen }) {
+export function mountFrameEditor(root, clip, editor, player, { save, request, refresh, busy, isOpen, loadLayer }) {
   const find = (selector) => root.querySelector(selector);
   const aspect = find(".clip-aspect");
   const layout = find(".clip-mode");
@@ -88,11 +89,13 @@ export function mountFrameEditor(root, clip, editor, player, { save, request, re
     player.pickObject(null);
   }
 
+  const drawLayers = mountLayers(root, editor, amend, loadLayer);
   function selection() {
     endPick();
     const part = editor.selectedPart();
     if (!part) return;
     const { frame } = part;
+    drawLayers();
     find(".frame-selection").textContent = "Отрезок " + (editor.selectedIndex() + 1);
     layout.value = frame.layout;
     toggle.checked = frame.tracking.enabled;

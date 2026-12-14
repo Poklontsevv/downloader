@@ -105,7 +105,7 @@ async function api(path, method = "GET", body) {
   const response = await fetch(backend + "/api/" + path, {
     method, headers, body: body && JSON.stringify(body), cache: "no-store",
     credentials: onPages ? "omit" : "same-origin",
-    signal: AbortSignal.timeout(onPages ? 8000 : path === "transcript/export" ? 600000 : 40000),
+    signal: AbortSignal.timeout(onPages ? 8000 : path === "clip/layer" ? 86400000 : path === "transcript/export" ? 600000 : 40000),
     ...(onPages && { targetAddressSpace: "loopback" }),
   }).catch(() => { throw new Error("Загрузчик недоступен. Проверьте подключение."); });
   if (response.status === 204) return null;

@@ -411,7 +411,7 @@
         <output id="clip-name" aria-live="polite"></output>
       </div>
       <div class="clip-fields">
-        <label>Результат<select id="clip-analysis-mode"><option value="fragment">Цельные фрагменты</option><option value="montage">Готовый монтаж</option></select></label>
+        <label>Результат<select id="clip-analysis-mode"><option value="fragment">Цельные фрагменты</option><option value="montage" selected>Готовый монтаж · убрать паузы</option></select></label>
         <label>Целевая длительность<select id="clip-length"><option value="30">30 секунд</option><option value="45" selected>45 секунд</option><option value="60">60 секунд</option></select></label>
         <label>Количество вариантов<input type="number" id="clip-count" value="5" min="1" max="10"></label>
         <label>Язык речи<select id="clip-language"><option value="auto">Определить</option><option value="ru" selected>Русский</option><option value="en">Английский</option></select></label>
@@ -552,6 +552,32 @@
         </section>
         <section class="editor-frame" aria-label="Формат кадра и автослежение" hidden>
           <p class="frame-selection clip-note"></p>
+          <div class="split-tools">
+            <div class="frame-options"><label>Дорожка<select class="layer-list"></select></label>
+            <button type="button" class="button secondary layer-add">+ Слой</button></div>
+            <label class="check-label layer-back"><input type="checkbox"> Чёрный фон вместо исходника</label>
+            <div class="layer-settings" hidden>
+              <div class="frame-options">
+                <label>Маска<select class="layer-grid"><option value="1">Весь кадр</option><option value="2">2 полосы</option><option value="3">3 полосы</option><option value="4">2 × 2</option><option value="6">2 × 3</option><option value="8">2 × 4</option></select></label>
+                <div class="layer-cells"></div>
+              </div>
+              <div class="frame-options">
+                <label>Центр X, %<input data-layer="x" type="number" min="0" max="100" step=".1"></label>
+                <label>Центр Y, %<input data-layer="y" type="number" min="0" max="100" step=".1"></label>
+                <label>Масштаб, %<input data-layer="zoom" type="number" min="10" max="1200"></label>
+                <label class="layer-offset">С файла, сек<input data-layer="offset" type="number" min="0" max="864000" step=".01"></label>
+              </div>
+              <canvas class="layer-crop" width="480" height="270" aria-label="Выделите область видео мышью"></canvas>
+              <small>Выделите камеру мышью или нажмите на центр нужной области.</small>
+              <p class="clip-note layer-name"></p>
+              <div class="montage-actions"><button type="button" class="button secondary layer-load">Выбрать файл</button>
+              <button type="button" class="button quiet layer-reset">Исходник</button>
+              <button type="button" class="button quiet layer-delete">Удалить слой</button></div>
+              <button type="button" class="button secondary layer-copy">Применить слои ко всем отрезкам</button>
+            </div>
+            <p class="clip-note layer-note" role="status"></p>
+          </div>
+          <div class="base-controls">
           <div class="frame-options">
             <label>Формат<select class="clip-aspect">
               <option value="9:16">9:16 · 1080 × 1920</option><option value="16:9">16:9 · 1920 × 1080</option>
@@ -572,7 +598,7 @@
           </select></label>
           <button type="button" class="button secondary track-pick" aria-pressed="false" hidden>Указать объект в кадре</button>
           <p class="clip-note track-status" role="status"></p>
-          <button type="button" class="button secondary track-retry" hidden>Повторить</button>
+          <button type="button" class="button secondary track-retry" hidden>Повторить</button></div>
         </section>
         <section class="editor-caption-panel" aria-label="Редактор субтитров" hidden>
           <nav class="caption-tabs" aria-label="Настройки субтитров">
